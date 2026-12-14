@@ -71,9 +71,14 @@
 仅在确认需要真实换证时使用。停用定时器，保持最大实例数和并发度为 1，先以 `oss` 模式执行普通事件并确认 `verified`。备份状态并保留旧证书。受信管理员可手动提交 `{"certificate":"resources","rotateFrom":12345}`，数字使用当前 CAS 证书 ID。函数重新核对所有绑定与公网指纹，在申请前记录本次尝试。超时或失败时不要删状态、不要再次下单；查 CAS 及各域名实际状态。之后只用普通事件核验，直至新编号返回 `verified`。若绑定失败，按需在 OSS 控制台手动绑定，或回退到保留的旧证书并停用自动更新。此操作会消耗正式签发配额，不能用作常规定时事件。
 
 直接绑定明确被拒且已修正授权、旧绑定仍在时（含三次自动尝试耗尽后），停用定时器、串行执行 `{"certificate":"resources","retryBinding":{"certId":67890,"afterAttempt":1}}`，填写已上传的新证书编号和已尝试次数。此事件不签发；仅在绑定与记录一致、次数匹配时跳过 48 小时等待。已更新的目标只核验。不要删除状态或盲目递增次数。排查时提供 HTTP、Code、EC、Action 和 RequestId，不提供凭据或响应原文。
+
 ## 最小权限与验证范围
 
 - 测试和生产各自只授予验证区的 `alidns:AddDomainRecord`、`alidns:DeleteDomainRecord`，账户桶相应对象 `acme/staging.der` 或 `acme/production.der` 的 `oss:GetObject`、`oss:PutObject`，按账户桶策略核对私有 ACL 设置权限。不要开放对象列表、删除权限或业务数据权限。
 - 正式角色另需 `state` 所指桶中各 `cert-renewal/<name>.json` 的 `oss:GetObject`、`oss:PutObject` 和 `yundun-cert:UploadUserCertificate`。沿用资源桶时不要给整个桶或业务目录授权。`auto` 另需 `yundun-cert:CreateDeploymentJob`、`yundun-cert:UpdateDeploymentJobStatus`。不使用的模式不要授权。
 - `oss` 另需指定目标桶的 [oss:ListCname](https://www.alibabacloud.com/help/en/oss/developer-reference/listcname)、[oss:PutCname](https://www.alibabacloud.com/help/en/oss/developer-reference/putcname) 和账号级 [yundun-cert:GetCertificateDetail](https://www.alibabacloud.com/help/en/ssl-certificate/developer-reference/api-cas-2020-04-07-getcertificatedetail)。后者只查询元数据，`CertIdentifier` 中的地域是证书站点标识，不能用部署桶地域拼接。桶级 CNAME 权限可影响桶内其他域名，务必控制角色和函数配置权限。
-- **OSS 官方文档还把私钥读取 `DescribeCertificatePrivateKey`、公钥查询 `DescribeSSLCertificatePublicKeyDetail` 和创建证书 `CreateSSLCertificateWithName` 列为绑定依赖。本方案不申请私钥读取权限。** 若服务端要求这些权限，直绑会失败；保留失败告警并使用 `notify`，不要自动扩大权限或切换付费任务。仅凭公开文档和离线 SDK/HTTP 契约测试，不能确认只传标识就能成功绑定，也不能证明免费。真实账号上的 RAM 依赖、计费、跨地域网络、签发、任务执行及生效时间需另行授权后核验。
+- 只传证书编号也不代表免除私钥读取权限。实际换证时，OSS 先后要求 `yundun-cert:DescribeSSLCertificatePrivateKey` 和 `yundun-cert:DescribeSSLCertificatePublicKeyDetail`。该环境授权后完成了两个域名的换证和公网指纹核验。[PutCname 权限说明](https://help.aliyun.com/zh/oss/developer-reference/putcname)列出的名称和依赖与实际返回可能有差异；按 `AccessDenied` 中的 `Action` 核对，不要直接授予管理权限。账号级私钥读取权限可能影响其他项目，只应交给受控的独立执行角色。不能接受该范围时，使用 `notify` 手动绑定。实际费用以账单为准。
+
+## 许可证
+
+[MIT](LICENSE)
