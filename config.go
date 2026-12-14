@@ -85,8 +85,11 @@ func selectCertificate(e event, production bool) (config, certificate, error) {
 	if decode(os.Getenv("CERT_CONFIG"), &c) != nil || !c.Account.valid() || len(c.Certificates) == 0 {
 		return c, certificate{}, errors.New("请在 CERT_CONFIG 设置独立账户桶和证书清单")
 	}
-	if c.Account.Bucket == c.State.Bucket || production && !c.State.valid() {
-		return c, certificate{}, errors.New("账户桶和续期状态桶须分开配置")
+	if (production || c.State != (location{})) && !c.State.valid() {
+		return c, certificate{}, errors.New("请配置续期状态桶和地域")
+	}
+	if c.Account.Bucket == c.State.Bucket && c.Account.Region != c.State.Region {
+		return c, certificate{}, errors.New("同一桶的地域不一致")
 	}
 	if e.Name != "" && e.Payload != "" {
 		return c, certificate{}, errors.New("每次只能指定一张证书")
@@ -110,7 +113,8 @@ func selectCertificate(e event, production bool) (config, certificate, error) {
 		}
 		coverage := x509.Certificate{DNSNames: []string{cert.Domain}}
 		for _, t := range cert.Targets {
-			if !validDomain(t.Host) || seenHosts[t.Host] || coverage.VerifyHostname(t.Host) != nil || t.location != (location{}) && (!t.valid() || t.Bucket == c.Account.Bucket || t.Bucket == c.State.Bucket) || t.PreviousCertID != "" && !identifier.MatchString(t.PreviousCertID) {
+			invalidBucket := t.location != (location{}) && (!t.valid() || t.Bucket == c.Account.Bucket || t.Bucket == c.State.Bucket && t.Region != c.State.Region)
+			if !validDomain(t.Host) || seenHosts[t.Host] || coverage.VerifyHostname(t.Host) != nil || invalidBucket || t.PreviousCertID != "" && !identifier.MatchString(t.PreviousCertID) {
 				return c, certificate{}, fmt.Errorf("%s 的目标重复、域名未覆盖或桶和证书标识无效", cert.Name)
 			}
 			seenHosts[t.Host] = true

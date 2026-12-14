@@ -39,6 +39,23 @@ func TestTrustedSelection(t *testing.T) {
 	}
 }
 
+func TestRenewalStateBucketSharing(t *testing.T) {
+	for _, bucket := range []string{"account-store", "one-bucket"} {
+		raw := strings.NewReplacer("state-store", bucket, "cn-hangzhou", "cn-shanghai").Replace(fixtureConfig)
+		t.Setenv("CERT_CONFIG", raw)
+		c, cert, err := selectCertificate(event{Name: "files"}, true)
+		if err != nil || c.State.Bucket != bucket || c.Account.Bucket == cert.Targets[0].Bucket {
+			t.Fatal(bucket, err)
+		}
+	}
+	// The account object must never live in a deployment bucket, even if
+	// the same bucket also hosts the non-secret renewal state.
+	t.Setenv("CERT_CONFIG", strings.NewReplacer("state-store", "one-bucket", "account-store", "one-bucket", "cn-hangzhou", "cn-shanghai").Replace(fixtureConfig))
+	if _, _, err := selectCertificate(event{Name: "files"}, true); err == nil {
+		t.Fatal("allowed an ACME key on a business bucket")
+	}
+}
+
 func TestRoleNeedsCompleteTemporaryCredentials(t *testing.T) {
 	for _, c := range []fccontext.Credentials{{AccessKeyId: "test", AccessKeySecret: "test"}, {SecurityToken: "test"}, {AccessKeyId: "test", SecurityToken: "test"}} {
 		ctx := fccontext.NewContext(t.Context(), &fccontext.FcContext{Credentials: c})
