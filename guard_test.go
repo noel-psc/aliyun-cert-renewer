@@ -10,6 +10,37 @@ import (
 	"time"
 )
 
+func TestManualRotationGuard(t *testing.T) {
+	now := time.Now()
+	cert := certificate{Name: "files", Mode: "oss", Targets: []target{{Host: "one"}, {Host: "two"}}}
+	s := state{ID: 42, RenewAt: now.Add(time.Hour)}
+	var e productionEvent
+	if err := decode(`{"certificate":"files","rotateFrom":42}`, &e); err != nil {
+		t.Fatal(err)
+	}
+	s.store("one", deployment{Bound: "42-cn-hangzhou"})
+	if e.prepareRotation(cert, &s, now) == nil {
+		t.Fatal("missing second binding")
+	}
+	s.store("two", deployment{Bound: "42-cn-hangzhou"})
+	for _, bad := range []event{{Name: "files", TriggerName: "timer"}, {Payload: "files"}, {Name: "other"}, {}} {
+		if (productionEvent{bad, e.Rotate}).prepareRotation(cert, &s, now) == nil {
+			t.Fatal("untrusted event")
+		}
+	}
+	if err := e.prepareRotation(cert, &s, now); err != nil {
+		t.Fatal(err)
+	}
+	if e.prepareRotation(cert, &s, now) == nil {
+		t.Fatal("repeated order")
+	}
+	s.ID = 43
+	s.RotationAttemptID = 0
+	if e.prepareRotation(cert, &s, now) == nil {
+		t.Fatal("stale certificate ID accepted")
+	}
+}
+
 func TestProductionEventScope(t *testing.T) {
 	t.Setenv("ACME_ACCEPT_TERMS", "yes")
 	t.Setenv("CERT_CONFIG", strings.Replace(fixtureConfig, `"mode":"notify"`, `"mode":"bootstrap"`, 1))

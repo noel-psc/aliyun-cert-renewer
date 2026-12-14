@@ -23,6 +23,7 @@ type state struct {
 	Attempts                             int
 	Domain                               string                `json:",omitempty"`
 	PreviousID                           int64                 `json:",omitempty"`
+	RotationAttemptID                    int64                 `json:",omitempty"`
 	Targets                              map[string]deployment `json:",omitempty"`
 }
 
