@@ -1,0 +1,17 @@
+name: TLS expiry
+on:
+  schedule:
+    - cron: '0 1 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - name: Verify public TLS certificates
+        env:
+          TLS_HOSTS: ${{ vars.TLS_HOSTS }}
+        run: python3 monitor/tls_check.py

@@ -79,6 +79,10 @@
 - `oss` 另需指定目标桶的 [oss:ListCname](https://www.alibabacloud.com/help/en/oss/developer-reference/listcname)、[oss:PutCname](https://www.alibabacloud.com/help/en/oss/developer-reference/putcname) 和账号级 [yundun-cert:GetCertificateDetail](https://www.alibabacloud.com/help/en/ssl-certificate/developer-reference/api-cas-2020-04-07-getcertificatedetail)。后者只查询元数据，`CertIdentifier` 中的地域是证书站点标识，不能用部署桶地域拼接。桶级 CNAME 权限可影响桶内其他域名，务必控制角色和函数配置权限。
 - 只传证书编号也不代表免除私钥读取权限。实际换证时，OSS 先后要求 `yundun-cert:DescribeSSLCertificatePrivateKey` 和 `yundun-cert:DescribeSSLCertificatePublicKeyDetail`。该环境授权后完成了两个域名的换证和公网指纹核验。[PutCname 权限说明](https://help.aliyun.com/zh/oss/developer-reference/putcname)列出的名称和依赖与实际返回可能有差异；按 `AccessDenied` 中的 `Action` 核对，不要直接授予管理权限。账号级私钥读取权限可能影响其他项目，只应交给受控的独立执行角色。不能接受该范围时，使用 `notify` 手动绑定。实际费用以账单为准。
 
+## 独立监控
+
+在 GitHub Actions 仓库变量 `TLS_HOSTS` 中按顺序填写公网域名，每行一个，不含协议和路径。变量不是密钥。`TLS expiry` 每天 UTC 01:00（北京时间 09:00）运行，也可手动触发。日志按序号报告各站点。清单为空、连接失败、信任链或域名校验失败、叶证书剩余不超过 14 天，均会使任务失败。它不检查 HTTP 状态码，也不调用云函数。请在 GitHub 个人通知设置中开启 Actions 失败邮件，并确认邮箱可接收。
+
 ## 许可证
 
 [MIT](LICENSE)
