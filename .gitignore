@@ -1,6 +1,6 @@
 /dist/
 /main
-/cert-manager
+/aliyun-cert-renewer
 *.test
 *.zip
 *.pem

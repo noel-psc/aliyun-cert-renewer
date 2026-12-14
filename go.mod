@@ -1,4 +1,4 @@
-module cert-manager
+module github.com/noel-psc/aliyun-cert-renewer
 
 go 1.27.0
 

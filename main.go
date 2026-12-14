@@ -1,4 +1,4 @@
-// Command cert-manager defaults to staging. Only a production build can deploy.
+// Command aliyun-cert-renewer defaults to staging. Only a production build can deploy.
 package main
 
 import (

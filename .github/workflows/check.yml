@@ -1,4 +1,4 @@
-name: Certificate manager
+name: Aliyun Cert Renewer
 on: [push, pull_request]
 permissions:
   contents: read
