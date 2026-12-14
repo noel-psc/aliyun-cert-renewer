@@ -157,7 +157,7 @@ func (j *run) deploy(ctx context.Context, t target, d deployment, current string
 		}
 		return nil
 	}
-	if d.Attempts >= 3 {
+	if j.retryAfter == 0 && d.Attempts >= 3 {
 		return errors.New("部署三次仍未验证，请人工检查")
 	}
 	// Persist intent before side effects to avoid duplicate jobs after an

@@ -49,7 +49,11 @@ func TestBindingRetryScope(t *testing.T) {
 	if decode(`{"certificate":"files","retryBinding":{"certId":22,"afterAttempt":1}}`, &e) != nil || !e.allowRetry(cert, s, now) || e.allowRetry(cert, s, s.RenewAt) {
 		t.Fatal("retry window")
 	}
-	for _, raw := range []string{`{"certificate":"files","retryBinding":{"certId":21,"afterAttempt":1}}`, `{"certificate":"files","retryBinding":{"certId":22,"afterAttempt":3}}`, `{"certificate":"files","triggerName":"timer","retryBinding":{"certId":22,"afterAttempt":1}}`, `{"certificate":"files","rotateFrom":22,"retryBinding":{"certId":22,"afterAttempt":1}}`} {
+	e.Retry.Attempt = 3
+	if !e.allowRetry(cert, s, now) {
+		t.Fatal("operator cannot recover after correcting RAM policy")
+	}
+	for _, raw := range []string{`{"certificate":"files","retryBinding":{"certId":21,"afterAttempt":1}}`, `{"certificate":"files","retryBinding":{"certId":22,"afterAttempt":0}}`, `{"certificate":"files","triggerName":"timer","retryBinding":{"certId":22,"afterAttempt":1}}`, `{"certificate":"files","rotateFrom":22,"retryBinding":{"certId":22,"afterAttempt":1}}`} {
 		var bad productionEvent
 		if decode(raw, &bad) == nil && bad.allowRetry(cert, s, now) {
 			t.Fatal(raw)

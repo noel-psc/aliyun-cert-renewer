@@ -101,7 +101,13 @@ func TestOSSRecoveryAndDrift(t *testing.T) {
 	if msg, err := r.reconcile(t.Context(), cert, &s, now.Add(time.Minute)); err != nil || !strings.HasPrefix(msg, "pending") || writes != [2]int{1, 1} {
 		t.Fatal(msg, err, writes)
 	}
-	r.retryAfter = 1
+	d := s.progress(cert.Targets[0].Host)
+	d.Attempts = 3
+	s.store(cert.Targets[0].Host, d)
+	if _, err := r.reconcile(t.Context(), cert, &s, now.Add(49*time.Hour)); err == nil || writes != [2]int{1, 1} {
+		t.Fatal("automatic budget exceeded", err, writes)
+	}
+	r.retryAfter = 3
 	ids[0] = "33-cn-hangzhou"
 	if _, err := r.reconcile(t.Context(), cert, &s, now.Add(49*time.Hour)); err == nil || writes != [2]int{1, 1} {
 		t.Fatal("unexpected change overwritten", err, writes)
@@ -111,6 +117,12 @@ func TestOSSRecoveryAndDrift(t *testing.T) {
 		t.Fatal(msg, err, writes)
 	}
 	ids[0] = old
+	d = s.progress(cert.Targets[0].Host)
+	if d.Attempts != 4 {
+		t.Fatal("attempt not persisted", d.Attempts)
+	}
+	d.Bound = old
+	s.store(cert.Targets[0].Host, d)
 	if _, err := r.reconcile(t.Context(), cert, &s, now.Add(3*time.Minute)); err == nil || writes != [2]int{2, 1} {
 		t.Fatal("retry replayed", err, writes)
 	}

@@ -99,7 +99,7 @@ type bindingRetry struct {
 }
 
 func (e productionEvent) allowRetry(cert certificate, s state, now time.Time) bool {
-	return e.Retry != nil && e.Rotate == nil && e.Name != "" && e.Name == cert.Name && e.TriggerName == "" && e.TriggerTime == "" && e.Payload == "" && cert.Mode == "oss" && s.ID > 0 && e.Retry.ID == s.ID && e.Retry.Attempt >= 1 && e.Retry.Attempt < 3 && now.Before(s.RenewAt)
+	return e.Retry != nil && e.Rotate == nil && e.Name != "" && e.Name == cert.Name && e.TriggerName == "" && e.TriggerTime == "" && e.Payload == "" && cert.Mode == "oss" && s.ID > 0 && e.Retry.ID == s.ID && e.Retry.Attempt >= 1 && now.Before(s.RenewAt)
 }
 
 func (e productionEvent) prepareRotation(cert certificate, s *state, now time.Time) error {
