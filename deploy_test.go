@@ -82,14 +82,15 @@ func TestOSSRecoveryAndDrift(t *testing.T) {
 			}
 			writes[i]++
 			if i == 0 && writes[i] == 1 {
-				return response(403, "<Error><Code>AccessDenied</Code><Message>marker</Message></Error>")
+				return response(403, "<Error><Code>AccessDenied</Code><Message>marker</Message><RequestId>ABC123</RequestId><EC>0003-00000001</EC><AccessDeniedDetail><AuthAction>oss:PutCname</AuthAction></AccessDeniedDetail></Error>")
 			}
 			ids[i] = desired
 			return response(200, "")
 		})
 	}
 	now := time.Now()
-	if _, err := r.reconcile(t.Context(), cert, &s, now); err == nil || !strings.Contains(err.Error(), cert.Targets[0].Host) || strings.Contains(err.Error(), "marker") || writes != [2]int{1, 1} {
+	s.store(cert.Targets[0].Host, deployment{Bound: old})
+	if _, err := r.reconcile(t.Context(), cert, &s, now); err == nil || !strings.Contains(err.Error(), cert.Targets[0].Host) || !strings.Contains(err.Error(), "HTTP=403 Code=AccessDenied EC=0003-00000001 Action=oss:PutCname RequestId=ABC123") || strings.Contains(err.Error(), "marker") || writes != [2]int{1, 1} {
 		t.Fatal(err, writes)
 	}
 	s = state{}
@@ -100,14 +101,21 @@ func TestOSSRecoveryAndDrift(t *testing.T) {
 	if msg, err := r.reconcile(t.Context(), cert, &s, now.Add(time.Minute)); err != nil || !strings.HasPrefix(msg, "pending") || writes != [2]int{1, 1} {
 		t.Fatal(msg, err, writes)
 	}
+	r.retryAfter = 1
 	ids[0] = "33-cn-hangzhou"
 	if _, err := r.reconcile(t.Context(), cert, &s, now.Add(49*time.Hour)); err == nil || writes != [2]int{1, 1} {
 		t.Fatal("unexpected change overwritten", err, writes)
 	}
 	ids[0] = old
-	if msg, err := r.reconcile(t.Context(), cert, &s, now.Add(50*time.Hour)); err != nil || !strings.HasPrefix(msg, "pending") || writes != [2]int{2, 1} {
+	if msg, err := r.reconcile(t.Context(), cert, &s, now.Add(2*time.Minute)); err != nil || !strings.HasPrefix(msg, "pending") || writes != [2]int{2, 1} {
 		t.Fatal(msg, err, writes)
 	}
+	ids[0] = old
+	if _, err := r.reconcile(t.Context(), cert, &s, now.Add(3*time.Minute)); err == nil || writes != [2]int{2, 1} {
+		t.Fatal("retry replayed", err, writes)
+	}
+	ids[0] = desired
+	r.retryAfter = 0
 	served[cert.Targets[0].Host] = "new"
 	if msg, err := r.reconcile(t.Context(), cert, &s, now.Add(51*time.Hour)); err != nil || !strings.HasPrefix(msg, "verified") || !strings.Contains(msg, desired) || writes != [2]int{2, 1} {
 		t.Fatal(msg, err, writes)

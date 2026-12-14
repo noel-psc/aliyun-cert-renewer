@@ -3,8 +3,12 @@
 package main
 
 import (
+	"cmp"
 	"context"
+	"encoding/xml"
 	"errors"
+	"fmt"
+	"regexp"
 	"strconv"
 	"strings"
 
@@ -54,10 +58,29 @@ func binding(ctx context.Context, o *oss.Client, t target) (string, error) {
 	return current, nil
 }
 
+var diagnosticField = regexp.MustCompile(`^[A-Za-z0-9_:.\-]{1,100}$`)
+
+func safeField(value string) string {
+	if diagnosticField.MatchString(value) {
+		return value
+	}
+	return "-"
+}
+
 func replaceBinding(ctx context.Context, o *oss.Client, t target, previous, desired string) error {
 	_, err := o.PutCname(ctx, &oss.PutCnameRequest{Bucket: &t.Bucket, BucketCnameConfiguration: &oss.BucketCnameConfiguration{Cname: &oss.Cname{Domain: &t.Host, CertificateConfiguration: &oss.CertificateConfiguration{CertId: &desired, PreviousCertId: &previous, Force: new(false)}}}})
 	if err != nil {
-		return errors.New("OSS 换证未确认，请核对原绑定和授权，必要时用 notify 手动绑定")
+		var service *oss.ServiceError
+		if !errors.As(err, &service) {
+			return fmt.Errorf("OSS PutCname 未收到有效响应 (%T)，先核对绑定", err)
+		}
+		var detail struct {
+			Action    string `xml:"AccessDeniedDetail>AuthAction"`
+			RequestID string `xml:"RequestId"`
+			EC        string `xml:"EC"`
+		}
+		_ = xml.Unmarshal(service.Snapshot, &detail)
+		return fmt.Errorf("OSS PutCname HTTP=%d Code=%s EC=%s Action=%s RequestId=%s", service.StatusCode, safeField(service.Code), safeField(cmp.Or(service.EC, detail.EC)), safeField(detail.Action), safeField(detail.RequestID))
 	}
 	return nil
 }

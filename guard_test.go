@@ -24,7 +24,7 @@ func TestManualRotationGuard(t *testing.T) {
 	}
 	s.store("two", deployment{Bound: "42-cn-hangzhou"})
 	for _, bad := range []event{{Name: "files", TriggerName: "timer"}, {Payload: "files"}, {Name: "other"}, {}} {
-		if (productionEvent{bad, e.Rotate}).prepareRotation(cert, &s, now) == nil {
+		if (productionEvent{event: bad, Rotate: e.Rotate}).prepareRotation(cert, &s, now) == nil {
 			t.Fatal("untrusted event")
 		}
 	}
@@ -38,6 +38,22 @@ func TestManualRotationGuard(t *testing.T) {
 	s.RotationAttemptID = 0
 	if e.prepareRotation(cert, &s, now) == nil {
 		t.Fatal("stale certificate ID accepted")
+	}
+}
+
+func TestBindingRetryScope(t *testing.T) {
+	now := time.Now()
+	cert := certificate{Name: "files", Mode: "oss"}
+	s := state{ID: 22, RenewAt: now.Add(time.Hour)}
+	var e productionEvent
+	if decode(`{"certificate":"files","retryBinding":{"certId":22,"afterAttempt":1}}`, &e) != nil || !e.allowRetry(cert, s, now) || e.allowRetry(cert, s, s.RenewAt) {
+		t.Fatal("retry window")
+	}
+	for _, raw := range []string{`{"certificate":"files","retryBinding":{"certId":21,"afterAttempt":1}}`, `{"certificate":"files","retryBinding":{"certId":22,"afterAttempt":3}}`, `{"certificate":"files","triggerName":"timer","retryBinding":{"certId":22,"afterAttempt":1}}`, `{"certificate":"files","rotateFrom":22,"retryBinding":{"certId":22,"afterAttempt":1}}`} {
+		var bad productionEvent
+		if decode(raw, &bad) == nil && bad.allowRetry(cert, s, now) {
+			t.Fatal(raw)
+		}
 	}
 }
 

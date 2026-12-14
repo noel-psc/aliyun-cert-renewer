@@ -70,6 +70,7 @@
 
 仅在确认需要真实换证时使用。停用定时器，保持最大实例数和并发度为 1，先以 `oss` 模式执行普通事件并确认 `verified`。备份状态并保留旧证书。受信管理员可手动提交 `{"certificate":"resources","rotateFrom":12345}`，数字使用当前 CAS 证书 ID。函数重新核对所有绑定与公网指纹，在申请前记录本次尝试。超时或失败时不要删状态、不要再次下单；查 CAS 及各域名实际状态。之后只用普通事件核验，直至新编号返回 `verified`。若绑定失败，按需在 OSS 控制台手动绑定，或回退到保留的旧证书并停用自动更新。此操作会消耗正式签发配额，不能用作常规定时事件。
 
+首次直接绑定失败且旧绑定仍在时，停用定时器、串行执行 `{"certificate":"resources","retryBinding":{"certId":67890,"afterAttempt":1}}`，填写已上传的新证书编号和已尝试次数。此事件不签发；仅在绑定与记录一致、次数匹配时跳过 48 小时等待。已更新的目标只核验。不要删除状态或盲目递增次数。排查时提供 HTTP、Code、EC、Action 和 RequestId，不提供凭据或响应原文。
 ## 最小权限与验证范围
 
 - 测试和生产各自只授予验证区的 `alidns:AddDomainRecord`、`alidns:DeleteDomainRecord`，账户桶相应对象 `acme/staging.der` 或 `acme/production.der` 的 `oss:GetObject`、`oss:PutObject`，按账户桶策略核对私有 ACL 设置权限。不要开放对象列表、删除权限或业务数据权限。

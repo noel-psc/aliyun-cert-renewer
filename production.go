@@ -89,7 +89,17 @@ func startDeployment(id int64, update func(*cas.UpdateDeploymentJobStatusRequest
 
 type productionEvent struct {
 	event
-	Rotate *int64 `json:"rotateFrom"`
+	Rotate *int64        `json:"rotateFrom"`
+	Retry  *bindingRetry `json:"retryBinding"`
+}
+
+type bindingRetry struct {
+	ID      int64 `json:"certId"`
+	Attempt int   `json:"afterAttempt"`
+}
+
+func (e productionEvent) allowRetry(cert certificate, s state, now time.Time) bool {
+	return e.Retry != nil && e.Rotate == nil && e.Name != "" && e.Name == cert.Name && e.TriggerName == "" && e.TriggerTime == "" && e.Payload == "" && cert.Mode == "oss" && s.ID > 0 && e.Retry.ID == s.ID && e.Retry.Attempt >= 1 && e.Retry.Attempt < 3 && now.Before(s.RenewAt)
 }
 
 func (e productionEvent) prepareRotation(cert certificate, s *state, now time.Time) error {
@@ -147,6 +157,13 @@ func renew(ctx context.Context, raw json.RawMessage) (string, error) {
 		return clients[region]
 	}}
 	now := time.Now()
+	if e.Retry != nil {
+		if !e.allowRetry(cert, s, now) {
+			return "", errors.New("仅可手动重试当前有效证书的 OSS 绑定")
+		}
+		r.retryAfter = e.Retry.Attempt
+		return r.reconcile(ctx, cert, &s, now)
+	}
 	decision := s.issuance(now)
 	if e.Rotate != nil {
 		if err := e.prepareRotation(cert, &s, now); err != nil {

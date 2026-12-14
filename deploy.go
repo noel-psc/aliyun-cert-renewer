@@ -15,10 +15,11 @@ import (
 )
 
 type reconciler struct {
-	api    *cas.Client
-	client func(string) *oss.Client
-	probe  func(context.Context, string) (string, error)
-	save   func() error
+	api        *cas.Client
+	client     func(string) *oss.Client
+	probe      func(context.Context, string) (string, error)
+	save       func() error
+	retryAfter int
 }
 
 // A state write failure stops the invocation; remote failures only affect the
@@ -146,7 +147,11 @@ func (j *run) expected(t target, d deployment) (string, error) {
 
 func (j *run) deploy(ctx context.Context, t target, d deployment, current string) error {
 	resume := j.cert.Mode == "auto" && d.StartPending
-	if !resume && j.now.Before(d.Submitted.Add(48*time.Hour)) {
+	if j.retryAfter != 0 {
+		if j.cert.Mode != "oss" || d.Attempts != j.retryAfter || d.Submitted.IsZero() || d.Bound != current {
+			return errors.New("绑定尝试次数或旧标识不匹配，未重试")
+		}
+	} else if !resume && j.now.Before(d.Submitted.Add(48*time.Hour)) {
 		if j.now.Sub(d.Submitted) > time.Hour {
 			return fmt.Errorf("部署超过一小时仍未验证，任务 %d", d.Job)
 		}
